@@ -2,7 +2,7 @@
 
 Marquee can show the game being played on an Xbox or PlayStation, using Home Assistant. A playing game takes over the screen like a Plex movie does (a theater movie and a live F1 session still come first), and the posters come back when the game is closed.
 
-![Xbox game, Switch card and PlayStation game](images/games.jpg)
+![Xbox game poster, Xbox and Nintendo Switch console cards, and a PlayStation game](images/games.jpg)
 
 ## What you need
 
