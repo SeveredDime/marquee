@@ -4,6 +4,42 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const settings = require('./settings');
+
+// ---------- supervisor ----------
+// The container starts a small supervisor that runs Marquee itself as a child process. Saving on the settings page
+// makes the child exit with code 75 and the supervisor starts it again straight away with the new settings.
+// If the container runs as root, the supervisor makes the settings folder writable and runs Marquee as the "node" user.
+if (!process.env.MARQUEE_WORKER) {
+  const { fork } = require('child_process');
+  const opts = { env: Object.assign({}, process.env, { MARQUEE_WORKER: '1' }) };
+  if (typeof process.getuid === 'function' && process.getuid() === 0) {
+    const UID = 1000, GID = 1000;   // the node user in the node:alpine image
+    try {
+      const dir = settings.configDir();
+      fs.mkdirSync(dir, { recursive: true });
+      fs.chownSync(dir, UID, GID);
+      for (const f of fs.readdirSync(dir)) try { fs.chownSync(path.join(dir, f), UID, GID); } catch (e) {}
+    } catch (e) { console.log(new Date().toISOString(), 'Settings folder not writable:', e.message); }
+    Object.assign(opts, { uid: UID, gid: GID });
+  }
+  let child = null, stopping = false, fails = 0;
+  const start = () => {
+    const at = Date.now();
+    child = fork(__filename, [], opts);
+    child.on('exit', code => {
+      if (stopping) return process.exit(0);
+      if (code === 75) return start();                                  // settings saved: restart now
+      fails = Date.now() - at < 30000 ? fails + 1 : 0;
+      setTimeout(start, Math.min(60000, 2000 * 2 ** fails));             // crashed: try again, backing off
+    });
+  };
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { stopping = true; if (child) child.kill(sig); else process.exit(0); setTimeout(() => process.exit(0), 5000); });
+  start();
+  return;
+}
+// Lay settings saved on the settings page over the template's environment variables.
+settings.apply();
 
 const env = (k, d) => (process.env[k] === undefined || process.env[k] === '' ? d : process.env[k]);
 const CFG = {
@@ -71,9 +107,11 @@ const CFG = {
 };
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
-// Build id: changes whenever the code changes, so open TV pages reload themselves after an update.
-const BUILD = require('crypto').createHash('sha1').update(fs.readFileSync(__filename)).update(fs.readFileSync(path.join(__dirname, 'public', 'index.html'))).digest('hex').slice(0, 10);
-if (!CFG.plexToken) log('WARNING: PLEX_TOKEN is not set; Plex requests will fail.');
+// Build id: changes whenever the code or the saved settings change, so open TV pages reload themselves after an update.
+const BUILD = require('crypto').createHash('sha1').update(fs.readFileSync(__filename)).update(fs.readFileSync(path.join(__dirname, 'public', 'index.html'))).update(fs.readFileSync(path.join(__dirname, 'settings.js'))).update(JSON.stringify(settings.readFile())).digest('hex').slice(0, 10);
+{ const n = Object.keys(settings.readFile()).length; log(n ? `Settings: ${n} saved on the settings page (${settings.settingsFile()}), the rest from the template` : 'Settings: all from the template (nothing saved on the settings page yet)');
+  if (!settings.persistent()) log(`WARNING: ${settings.configDir()} is not mapped to a folder on the host, so settings saved on the settings page are lost when the container is recreated. Add a path for ${settings.configDir()} in the template.`); }
+if (!CFG.plexToken) log('WARNING: PLEX_TOKEN is not set; Plex requests will fail. Open /settings to set it up.');
 
 async function plex(p) {
   const res = await fetch(CFG.plexUrl + p, {
@@ -839,6 +877,89 @@ async function image(thumb, res) {
   res.end(buf);
 }
 
+// ---------- settings page ----------
+// Optional password (SETTINGS_PASSWORD, set in the template only). The browser asks for it; any user name works.
+function settingsAuth(req, res) {
+  const pw = process.env.SETTINGS_PASSWORD || '';
+  if (!pw) return true;
+  const m = /^Basic\s+(.+)$/i.exec(req.headers.authorization || '');
+  const given = m ? Buffer.from(m[1], 'base64').toString().replace(/^[^:]*:/, '') : '';
+  const a = require('crypto').createHash('sha256').update(given).digest(), b = require('crypto').createHash('sha256').update(pw).digest();
+  if (require('crypto').timingSafeEqual(a, b)) return true;
+  res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Marquee settings", charset="UTF-8"', 'Content-Type': 'text/plain' });
+  res.end('Password required');
+  return false;
+}
+// Changes only from the settings page itself: JSON bodies (other sites can't send those without asking first) from the same host.
+function sameOrigin(req) {
+  if (!/^application\/json/i.test(req.headers['content-type'] || '')) return false;
+  const o = req.headers.origin;
+  if (!o) return true;
+  try { return new URL(o).host === req.headers.host; } catch (e) { return false; }
+}
+function readBody(req) {
+  return new Promise((ok, fail) => {
+    let n = 0; const parts = [];
+    req.on('data', c => { n += c.length; if (n > 200000) { fail(new Error('too large')); req.destroy(); } else parts.push(c); });
+    req.on('end', () => { try { ok(JSON.parse(Buffer.concat(parts).toString() || '{}')); } catch (e) { fail(e); } });
+    req.on('error', fail);
+  });
+}
+const sendJson = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+async function testService(service, url, token) {
+  const t = settings.testTarget(service, url, token);
+  if (!t) return { ok: false, message: 'Unknown service' };
+  if (!/^https?:\/\//i.test(t.url)) return { ok: false, message: 'Enter an address starting with http:// first' };
+  if (!t.token) return { ok: false, message: 'Enter the ' + (service === 'radarr' ? 'API key' : 'token') + ' to test a new address' };
+  const call = (p, headers) => fetch(t.url + p, { headers: Object.assign({ Accept: 'application/json' }, headers), signal: AbortSignal.timeout(8000) });
+  try {
+    if (service === 'plex') {
+      const r = await call('/library/sections', { 'X-Plex-Token': t.token, 'X-Plex-Client-Identifier': 'marquee-display', 'X-Plex-Product': 'Marquee' });
+      if (r.status === 401) return { ok: false, message: 'Plex answered, but did not accept the token' };
+      if (!r.ok) return { ok: false, message: 'Plex answered with HTTP ' + r.status };
+      const libs = ((await r.json()).MediaContainer.Directory || []).filter(d => d.type === 'movie').map(d => d.title);
+      return { ok: true, message: 'Connected. Movie libraries: ' + (libs.join(', ') || 'none found') };
+    }
+    if (service === 'ha') {
+      const r = await call('/api/', { Authorization: 'Bearer ' + t.token });
+      if (r.status === 401) return { ok: false, message: 'Home Assistant answered, but did not accept the token' };
+      if (!r.ok) return { ok: false, message: 'Home Assistant answered with HTTP ' + r.status };
+      return { ok: true, message: 'Connected to Home Assistant' };
+    }
+    const r = await call('/api/v3/system/status', { 'X-Api-Key': t.token });
+    if (r.status === 401) return { ok: false, message: 'Radarr answered, but did not accept the API key' };
+    if (!r.ok) return { ok: false, message: 'Radarr answered with HTTP ' + r.status };
+    return { ok: true, message: 'Connected to Radarr ' + ((await r.json()).version || '') };
+  } catch (e) { return { ok: false, message: 'Could not reach it (' + (e.name === 'TimeoutError' ? 'timed out' : e.cause && e.cause.code || e.message) + ')' }; }
+}
+async function handleSettings(u, req, res) {
+  if (!settingsAuth(req, res)) return;
+  if (u.pathname === '/settings') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return fs.createReadStream(path.join(PUB, 'settings.html')).pipe(res);
+  }
+  if (u.pathname === '/api/settings' && req.method === 'GET') {
+    let writable = true; try { fs.accessSync(settings.configDir(), fs.constants.W_OK); } catch (e) { writable = false; }
+    return sendJson(res, 200, { groups: settings.describe(), file: settings.settingsFile(), persistent: settings.persistent(), writable,
+      password: !!process.env.SETTINGS_PASSWORD, build: BUILD });
+  }
+  if (req.method !== 'POST' || !sameOrigin(req)) return sendJson(res, 403, { ok: false, errors: ['Not allowed'] });
+  const body = await readBody(req).catch(() => null);
+  if (!body) return sendJson(res, 400, { ok: false, errors: ['Bad request'] });
+  if (u.pathname === '/api/settings/test') return sendJson(res, 200, await testService(String(body.service || ''), String(body.url || ''), String(body.token || '')));
+  if (u.pathname === '/api/settings') {
+    let r;
+    try { r = settings.save(body.values || {}, Array.isArray(body.reset) ? body.reset : []); }
+    catch (e) { log('Settings could not be saved:', e.message); return sendJson(res, 500, { ok: false, errors: ['Could not write ' + settings.settingsFile() + ': ' + e.message] }); }
+    if (!r.ok) return sendJson(res, 400, r);
+    log('Settings saved on the settings page (' + Object.keys(body.values || {}).concat(body.reset || []).filter(k => settings.FIELDS.has(k)).join(', ') + '), restarting to apply them');
+    sendJson(res, 200, { ok: true });
+    setTimeout(() => process.exit(75), 300);
+    return;
+  }
+  sendJson(res, 404, { ok: false });
+}
+
 // ---------- http ----------
 const PUB = path.join(__dirname, 'public');
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -854,6 +975,7 @@ http.createServer(async (req, res) => {
       req.on('close', () => { clearInterval(ka); clients.delete(res); });
       return;
     }
+    if (u.pathname === '/settings' || u.pathname === '/settings.html' || u.pathname.startsWith('/api/settings')) return await handleSettings(u, req, res);
     if (u.pathname === '/api/config') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ slideSeconds: CFG.slideSeconds, showScores: CFG.showScores, showTitle: CFG.showTitle, theaterName: CFG.theaterName, rotate: CFG.rotate, headings: CFG.headings, trailerVolume: CFG.trailerVolume })); }
     if (u.pathname === '/api/library') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(buildPlaylist(200))); }
     if (u.pathname === '/trailer') return serveTrailer(u.searchParams.get('k') || '', req, res);

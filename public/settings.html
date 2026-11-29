@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marquee settings</title>
+<style>
+  :root {
+    --bg: #0d0f14; --panel: #151820; --panel2: #1b1f29; --line: #262b37; --text: #eef0f4; --muted: #9aa1ad; --dim: #6c7380;
+    --accent: #e8b04a; --accent-ink: #1a1408; --ok: #3fb97a; --warn: #e8b04a; --bad: #ef5a5a; --page: #6aa8ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 Inter, Roboto, "Segoe UI", system-ui, sans-serif; }
+  a { color: var(--accent); }
+  header { padding: 28px 24px 18px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #141720, var(--bg)); }
+  header .row { max-width: 1180px; margin: 0 auto; display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: .5px; }
+  h1 span { color: var(--accent); }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 720px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 24px 140px; display: grid; grid-template-columns: 220px 1fr; gap: 28px; }
+  nav { position: sticky; top: 16px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
+  nav a { color: var(--muted); text-decoration: none; padding: 7px 12px; border-radius: 8px; font-size: 14px; display: flex; justify-content: space-between; }
+  nav a:hover, nav a.on { background: var(--panel); color: var(--text); }
+  nav a .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); align-self: center; display: none; }
+  nav a.changed .dot { display: block; }
+  nav label { margin-top: 14px; padding: 8px 12px; color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .banner { border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid; }
+  .banner.warn { background: #2a2210; border-color: #5c4718; color: #f3d08b; }
+  .banner.info { background: #121a28; border-color: #23344f; color: #b9cdea; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 22px; overflow: hidden; scroll-margin-top: 16px; }
+  section > .head { padding: 18px 22px 14px; border-bottom: 1px solid var(--line); }
+  section h2 { margin: 0; font-size: 19px; }
+  section .intro { margin: 4px 0 0; color: var(--muted); }
+  .test { margin-top: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .test .msg { font-size: 14px; }
+  .test .msg.ok { color: var(--ok); } .test .msg.bad { color: var(--bad); }
+  .field { padding: 16px 22px; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 8px 28px; }
+  .field:first-of-type { border-top: 0; }
+  .field.adv { background: #12151c; }
+  .field.hidden { display: none; }
+  .field .lab { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .field .help { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
+  .field .meta { color: var(--dim); font-size: 12.5px; margin-top: 6px; }
+  .field .meta button { font-size: 12.5px; }
+  .badge { font-size: 11px; font-weight: 600; letter-spacing: .3px; padding: 2px 8px; border-radius: 20px; text-transform: uppercase; }
+  .badge.page { background: #16243a; color: var(--page); }
+  .badge.template { background: #22252e; color: var(--muted); }
+  .badge.default { display: none; }
+  .badge.changed { background: #3a2d12; color: var(--accent); }
+  .ctl { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+  input[type=text], input[type=password], input[type=number], textarea, select {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid #303644; border-radius: 9px; padding: 9px 12px; font: inherit; font-size: 14.5px;
+  }
+  textarea { min-height: 76px; resize: vertical; font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 13.5px; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid #5b4a22; border-color: var(--accent); }
+  input::placeholder, textarea::placeholder { color: #545b68; }
+  .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+  .switch input { display: none; }
+  .switch .tr { width: 44px; height: 24px; border-radius: 12px; background: #353b49; position: relative; transition: background .15s; flex: none; }
+  .switch .tr::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #cfd3da; transition: transform .15s; }
+  .switch input:checked + .tr { background: var(--accent); }
+  .switch input:checked + .tr::after { transform: translateX(20px); background: #fff; }
+  .switch .st { color: var(--muted); font-size: 14px; }
+  button { font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid #353b49; background: var(--panel2); color: var(--text); padding: 8px 14px; }
+  button:hover { border-color: #4a5162; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+  button.primary:disabled { opacity: .45; cursor: default; }
+  button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(13,15,20,.96); border-top: 1px solid var(--line); padding: 14px 24px; backdrop-filter: blur(6px); }
+  .bar .row { max-width: 1180px; margin: 0 auto; display: flex; gap: 12px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+  .bar .status { margin-right: auto; color: var(--muted); }
+  .bar .errors { width: 100%; color: var(--bad); font-size: 14px; }
+  .bar .errors:empty { display: none; }
+  .overlay { position: fixed; inset: 0; background: rgba(5,6,9,.82); display: none; align-items: center; justify-content: center; z-index: 9; padding: 16px; }
+  .overlay.on { display: flex; }
+  .overlay .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px 30px; max-width: 460px; text-align: center; }
+  .overlay h3 { margin: 0 0 8px; font-size: 20px; }
+  .overlay p { color: var(--muted); margin: 0; }
+  .spin { width: 34px; height: 34px; border: 3px solid #333a48; border-top-color: var(--accent); border-radius: 50%; margin: 0 auto 16px; animation: sp 0.9s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  @media (max-width: 860px) {
+    .wrap { grid-template-columns: 1fr; padding: 12px 16px 170px; gap: 12px; }
+    header { padding: 20px 16px 14px; }
+    nav { position: static; flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
+    nav a { white-space: nowrap; }
+    nav label { margin-top: 0; white-space: nowrap; }
+    .field { grid-template-columns: 1fr; padding: 14px 16px; }
+    section > .head { padding: 16px; }
+    .bar { padding: 12px 16px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <div>
+      <h1><span>Marquee</span> settings</h1>
+      <p>Changes apply when you press <b>Save and apply</b>: Marquee restarts in a second or two and the poster TV refreshes by itself. Anything you set here wins over the Docker template; anything you leave alone keeps following the template.</p>
+    </div>
+    <a href="/" target="_blank" rel="noopener">Open the poster screen ↗</a>
+  </div>
+</header>
+<div class="wrap">
+  <nav id="nav"></nav>
+  <main id="main"><p style="color:var(--muted)">Loading settings…</p></main>
+</div>
+<div class="bar">
+  <div class="row">
+    <div class="status" id="status">No changes</div>
+    <button id="discard" disabled>Discard changes</button>
+    <button id="save" class="primary" disabled>Save and apply</button>
+    <div class="errors" id="errors"></div>
+  </div>
+</div>
+<div class="overlay" id="overlay"><div class="card"><div class="spin"></div><h3>Saved</h3><p>Marquee is restarting with your new settings. The poster TV refreshes by itself in a few seconds.</p></div></div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var data = null, changes = {}, resets = {}, fields = {};
+  var TESTS = { plex: ['PLEX_URL', 'PLEX_TOKEN', 'Test Plex connection'], ha: ['HA_URL', 'HA_TOKEN', 'Test Home Assistant connection'], radarr: ['RADARR_URL', 'RADARR_API_KEY', 'Test Radarr connection'] };
+  var SOURCE = { page: 'Set here', template: 'From template', default: 'Default' };
+  var showAdv = false;
+  try { showAdv = localStorage.getItem('marquee-adv') === '1'; } catch (e) {}
+
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'html') e.innerHTML = attrs[k]; else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  // Lists and pairs are stored comma-separated and edited one per line.
+  var toLines = function (v) { return String(v || '').split(',').map(function (s) { return s.trim().replace(/=/, ' = '); }).filter(Boolean).join('\n'); };
+  var fromLines = function (v) { return String(v || '').split(/[\n,]/).map(function (s) { return s.trim().replace(/\s*=\s*/, '='); }).filter(Boolean).join(','); };
+  function shown(f) { return f.value !== '' ? f.value : f.def; }   // what is in effect when nothing is changed
+
+  function control(f) {
+    var cur = shown(f), input;
+    if (f.type === 'bool') {
+      input = el('input', { type: 'checkbox' }); input.checked = cur === 'true';
+      var st = el('span', { class: 'st', text: input.checked ? 'On' : 'Off' });
+      input.addEventListener('change', function () { st.textContent = input.checked ? 'On' : 'Off'; set(f, input.checked ? 'true' : 'false'); });
+      return { node: el('label', { class: 'switch' }, [input, el('span', { class: 'tr' }), st]), input: input };
+    }
+    if (f.type === 'select') {
+      input = el('select');
+      f.options.forEach(function (o) { var op = el('option', { value: o[0], text: o[1] }); if (o[0] === cur) op.selected = true; input.appendChild(op); });
+      input.addEventListener('change', function () { set(f, input.value); });
+      return { node: input, input: input };
+    }
+    if (f.type === 'list' || f.type === 'pairs') {
+      input = el('textarea', { placeholder: f.placeholder || '', rows: '3', spellcheck: 'false' }); input.value = toLines(f.value);
+      input.addEventListener('input', function () { set(f, fromLines(input.value), true); });
+      return { node: input, input: input };
+    }
+    if (f.type === 'secret') {
+      input = el('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false',
+        placeholder: f.isSet ? 'Saved and hidden. Type a new one to replace it' : 'Not set yet' });
+      input.addEventListener('input', function () { set(f, input.value, true); });
+      return { node: input, input: input };
+    }
+    input = el('input', { type: f.type === 'number' ? 'number' : 'text', spellcheck: 'false', placeholder: f.placeholder || f.def || '' });
+    if (f.type === 'number') { input.min = f.min; input.max = f.max; input.step = 1; }
+    input.value = f.value;
+    input.addEventListener('input', function () { set(f, input.value, true); });
+    return { node: input, input: input };
+  }
+
+  function metaLine(f) {
+    var parts = [];
+    if (f.type === 'secret') parts.push(f.isSet ? 'A value is saved' : 'Not set');
+    else if (f.def) {
+      var d = f.def;
+      if (f.type === 'bool') d = f.def === 'true' ? 'On' : 'Off';
+      if (f.type === 'select') f.options.forEach(function (o) { if (o[0] === f.def) d = o[1]; });
+      parts.push('Default: ' + d);
+    } else if (f.type !== 'secret') parts.push('Default: empty');
+    return parts.join(' · ');
+  }
+
+  function render() {
+    var nav = $('nav'), main = $('main');
+    nav.innerHTML = ''; main.innerHTML = '';
+    if (!data.persistent) main.appendChild(el('div', { class: 'banner warn', html: '<b>Your settings folder isn\'t mapped to the server.</b> Saving works, but the settings would be lost when the container is updated or recreated. In the Unraid template add a Path with container path <code>/config</code> (for example <code>/mnt/user/appdata/marquee/config</code>), then come back here.' }));
+    if (!data.writable) main.appendChild(el('div', { class: 'banner warn', html: '<b>Marquee can\'t write to its settings folder</b> (<code>' + data.file.replace(/[<>&]/g, '') + '</code>), so saving will fail. Check the folder\'s permissions.' }));
+    if (!data.password) main.appendChild(el('div', { class: 'banner info', html: 'Anyone on your home network can open this page. Saved tokens are never shown here, and a token only works with the address it was saved for. To add a password, set <code>SETTINGS_PASSWORD</code> in the Docker template.' }));
+    data.groups.forEach(function (g) {
+      var sec = el('section', { id: 'g-' + g.id });
+      var head = el('div', { class: 'head' }, [el('h2', { text: g.title }), el('p', { class: 'intro', text: g.intro })]);
+      if (TESTS[g.id]) {
+        var msg = el('span', { class: 'msg' });
+        var btn = el('button', { text: TESTS[g.id][2], onclick: function () { test(g.id, msg, btn); } });
+        head.appendChild(el('div', { class: 'test' }, [btn, msg]));
+      }
+      sec.appendChild(head);
+      var advCount = 0;
+      g.fields.forEach(function (f) {
+        var c = control(f);
+        var badge = el('span', { class: 'badge ' + f.source, text: SOURCE[f.source] });
+        var meta = el('div', { class: 'meta', text: metaLine(f) });
+        if (f.source === 'page') {
+          var back = el('button', { class: 'link', text: f.template !== '' && f.template !== false ? 'Go back to the template value' : 'Go back to the default',
+            onclick: function () { resets[f.key] = true; delete changes[f.key]; badge.className = 'badge changed'; badge.textContent = 'Will reset'; c.input.disabled = true; back.remove(); update(); } });
+          meta.appendChild(document.createTextNode(' · ')); meta.appendChild(back);
+        }
+        var row = el('div', { class: 'field' + (f.advanced ? ' adv' : '') + (f.advanced && !showAdv ? ' hidden' : '') }, [
+          el('div', {}, [el('div', { class: 'lab' }, [el('span', { text: f.label }), badge]), el('p', { class: 'help', text: f.help }), meta]),
+          el('div', { class: 'ctl' }, [c.node]),
+        ]);
+        if (f.advanced) advCount++;
+        fields[f.key] = { f: f, input: c.input, badge: badge, group: g.id };
+        sec.appendChild(row);
+      });
+      if (advCount === g.fields.length && !showAdv) sec.style.display = 'none';
+      main.appendChild(sec);
+      nav.appendChild(el('a', { href: '#g-' + g.id, id: 'n-' + g.id, style: advCount === g.fields.length && !showAdv ? 'display:none' : '' }, [el('span', { text: g.title }), el('span', { class: 'dot' })]));
+    });
+    var adv = el('input', { type: 'checkbox' }); adv.checked = showAdv;
+    adv.addEventListener('change', function () { showAdv = adv.checked; try { localStorage.setItem('marquee-adv', showAdv ? '1' : '0'); } catch (e) {} var keep = { c: changes, r: resets }; render(); restore(keep); });
+    nav.appendChild(el('label', {}, [adv, 'Show advanced settings']));
+    update();
+  }
+  // Re-apply unsaved edits after re-rendering (when advanced settings are shown or hidden).
+  function restore(keep) {
+    changes = keep.c; resets = keep.r;
+    Object.keys(changes).forEach(function (k) {
+      var x = fields[k]; if (!x) return;
+      if (x.f.type === 'bool') { x.input.checked = changes[k] === 'true'; x.input.dispatchEvent(new Event('change')); }
+      else { x.input.value = (x.f.type === 'list' || x.f.type === 'pairs') ? toLines(changes[k]) : changes[k]; x.input.dispatchEvent(new Event(x.f.type === 'select' ? 'change' : 'input')); }
+    });
+    Object.keys(resets).forEach(function (k) { var x = fields[k]; if (!x) return; x.badge.className = 'badge changed'; x.badge.textContent = 'Will reset'; x.input.disabled = true; });
+    update();
+  }
+
+  function set(f, v, typed) {
+    var x = fields[f.key];
+    var orig = f.type === 'secret' ? '' : (f.type === 'bool' || f.type === 'select' ? shown(f) : f.value);
+    if (v === orig) delete changes[f.key]; else changes[f.key] = v;
+    x.badge.className = 'badge ' + (f.key in changes ? 'changed' : f.source);
+    x.badge.textContent = f.key in changes ? 'Changed' : SOURCE[f.source];
+    update();
+  }
+
+  function update() {
+    var n = Object.keys(changes).length + Object.keys(resets).length;
+    $('status').textContent = n ? n + ' unsaved change' + (n > 1 ? 's' : '') : 'No changes';
+    $('save').disabled = !n; $('discard').disabled = !n;
+    var dirty = {};
+    Object.keys(changes).concat(Object.keys(resets)).forEach(function (k) { if (fields[k]) dirty[fields[k].group] = true; });
+    data.groups.forEach(function (g) { var a = $('n-' + g.id); if (a) a.classList.toggle('changed', !!dirty[g.id]); });
+    if (!n) $('errors').textContent = '';
+  }
+
+  function test(id, msg, btn) {
+    var t = TESTS[id];
+    var url = fields[t[0]].input.value.trim() || fields[t[0]].f.def;
+    msg.className = 'msg'; msg.textContent = 'Testing…'; btn.disabled = true;
+    fetch('/api/settings/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ service: id, url: url, token: fields[t[1]].input.value }) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) { msg.className = 'msg ' + (r.ok ? 'ok' : 'bad'); msg.textContent = (r.ok ? '✓ ' : '✗ ') + r.message; })
+      .catch(function () { msg.className = 'msg bad'; msg.textContent = '✗ The test did not finish'; })
+      .then(function () { btn.disabled = false; });
+  }
+
+  function save() {
+    $('save').disabled = true; $('errors').textContent = '';
+    var oldBuild = data.build;
+    fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: changes, reset: Object.keys(resets) }) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (!r.ok) { $('errors').textContent = (r.errors || ['Not saved']).join('. '); $('save').disabled = false; return; }
+        $('overlay').classList.add('on');
+        // Wait for Marquee to come back with the new settings, then reload this page.
+        var tries = 0, wait = function () {
+          setTimeout(function () {
+            fetch('/api/settings', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+              if (d.build !== oldBuild || ++tries > 20) location.reload(); else wait();
+            }).catch(function () { tries++; wait(); });
+          }, 800);
+        };
+        wait();
+      })
+      .catch(function () { $('errors').textContent = 'Could not reach Marquee to save. Nothing was changed.'; $('save').disabled = false; });
+  }
+
+  $('save').addEventListener('click', save);
+  $('discard').addEventListener('click', function () { changes = {}; resets = {}; render(); });
+  window.addEventListener('beforeunload', function (e) { if (Object.keys(changes).length + Object.keys(resets).length && !$('overlay').classList.contains('on')) { e.preventDefault(); e.returnValue = ''; } });
+
+  fetch('/api/settings', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) { data = d; render(); if (location.hash) { var t = document.querySelector(location.hash); if (t) t.scrollIntoView(); } })
+    .catch(function () { $('main').innerHTML = '<p>Could not load the settings. Refresh to try again.</p>'; });
+})();
+</script>
+</body>
+</html>

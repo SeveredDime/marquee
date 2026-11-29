@@ -6,7 +6,7 @@ Marquee can show the game being played on an Xbox or PlayStation, using Home Ass
 
 ## What you need
 
-- `HA_URL` and `HA_TOKEN` set in the template (the same ones the F1 screens use).
+- Home Assistant connected on the settings page (the same address and token the F1 screens use). Everything below is in the **Game posters** section of the settings page; the variable names are shown for people who use the template or `docker run`.
 - **Xbox:** the [Xbox integration](https://www.home-assistant.io/integrations/xbox/) in Home Assistant, signed in with an account that can see the players. Each player gets a "Now Playing" sensor and a "Poster" image, which Marquee uses.
 - **PlayStation:** the [PlayStation Network integration](https://www.home-assistant.io/integrations/playstation_network/). Its "Now playing" art is square, so Marquee frames it on a poster-shaped card.
 - **Switch:** Nintendo doesn't share what game is running with anyone, so there's nothing to set up. Marquee can only tell the Switch is on from a receiver input (below), and then shows a "Now Playing on Nintendo Switch" card.
