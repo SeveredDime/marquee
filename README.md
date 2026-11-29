@@ -22,6 +22,10 @@ We are big F1 Fans, so Marquee can also hook into F1 integration in Home Assista
 
 ![F1 race leader, safety car, fastest lap and race winner screens](docs/images/f1-live.jpg)
 
+### And for game nights
+
+When someone is playing on Xbox or PlayStation, Marquee shows the game's poster with the console colour, using Home Assistant's Xbox and PlayStation Network integrations. The Switch doesn't share what game is running, so it gets a "Now Playing on Nintendo Switch" card instead. See [Game posters](docs/games.md) for setup, including how to only show games played through one room's receiver.
+
 
 ## A few things I cared about
 
@@ -100,6 +104,12 @@ Every setting is an environment variable (a field in the Unraid template).
 | `F1_CARDS_EVERY` | `8` | During race week, add a countdown card and the driver standings to the slideshow every N posters (0 = off) |
 | `HEADING_F1_WINNER` / `HEADING_F1_WEEK` / `HEADING_F1_STANDINGS` | `Race Winner` / `Race Week` / `Championship` | Headings for the winner screen and the race-week cards |
 | `F1_LEADER_ENTITY` etc. | `sensor.f1_drivers_top_three_p1` | Entity ids, in case the integration names them differently (`F1_SESSION_ENTITY`, `F1_DRIVERS_ENTITY`, `F1_LAP_ENTITY`) |
+| `GAME_XBOX_PLAYERS` | *(blank)* | Xbox gamertags to follow, e.g. `PlayerOne,PlayerTwo` (needs the HA Xbox integration). See [Game posters](docs/games.md) |
+| `GAME_PSN_PLAYERS` | *(blank)* | PlayStation online IDs to follow (needs the HA PlayStation Network integration) |
+| `GAME_GATE_ENTITY` | *(blank)* | Optional. Only show games while this HA entity is on one of the inputs below, e.g. `media_player.living_room_receiver`. Blank = show games whenever a listed player is playing |
+| `GAME_GATE_SOURCES` | *(blank)* | Which input is which console, e.g. `HDMI 1=xbox, PS5=playstation, Switch=switch` (names exactly as the receiver lists them) |
+| `GAME_CARDS` | `true` | With a gate, show a console card when that input is on but no game is reported (always the case for Switch) |
+| `HEADING_GAME` | `Now Playing` | Heading over game posters |
 | `SHOW_TITLE` | `false` | Show the title as a big line under the poster. Off by default because the poster already shows it, which makes the poster larger. TV episodes still show `S02E04 · Episode name`, and trailers show the title in the small line. |
 | `SHOW_SCORES` | `true` | Critic and audience scores (from Plex) under the poster |
 | `SHOW_STUDIO` | `true` | Studio next to the year |
@@ -123,4 +133,4 @@ Every setting is an environment variable (a field in the Unraid template).
 
 ## Credits
 
-Built by SeveredDime with help from Claude. F1 data comes from the [F1 Sensor](https://github.com/Nicxe/f1_sensor) Home Assistant integration. Marquee is a hobby project and is not affiliated with Plex, Radarr, Formula 1 or Home Assistant. It's also not related to the other open-source projects that happen to share the name Marquee.
+Built by SeveredDime with help from Claude. F1 data comes from the [F1 Sensor](https://github.com/Nicxe/f1_sensor) Home Assistant integration. Marquee is a hobby project and is not affiliated with Plex, Radarr, Formula 1, Home Assistant, Microsoft, Sony or Nintendo. It's also not related to the other open-source projects that happen to share the name Marquee.

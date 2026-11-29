@@ -136,7 +136,7 @@
   var live = { mode: 'idle', sessions: [], at: Date.now() };
   var library = [], libIdx = 0, sessIdx = 0;
   var vol = 0.6, noTitle = true;
-  var H = { f1: 'Race Leader', library: 'Now Available', playing: 'Now Playing', trailer: 'Now Previewing' };
+  var H = { f1: 'Race Leader', library: 'Now Available', playing: 'Now Playing', trailer: 'Now Previewing', game: 'Now Playing' };
   var slideTimer = null, progTimer = null;
   var shownKey = null;       // poster currently on screen
   var shownText = '';        // caption currently on screen
@@ -309,7 +309,7 @@
     show(m.key, m.src, [m.heading || H.library, m.title || '', m.sub || '', m.chips || [], false, '', m.scores]);
   }
   function advance(force) {
-    if (live.mode === 'black' || live.mode === 'f1') return;
+    if (live.mode === 'black' || live.mode === 'f1' || live.mode === 'game') return;
     if (trailer && force !== true && live.mode === 'idle') return;   // a trailer is on screen; it moves on when it ends
     if (live.mode === 'playing') {
       if (live.sessions.length > 1) { sessIdx = (sessIdx + 1) % live.sessions.length; renderSession(); }
@@ -326,7 +326,7 @@
     var race = /race|sprint/i.test(f.session || '');
     var heading = f.winner ? (f.heading || 'Race Winner') : race ? H.f1 : (f.session ? f.session + ' leader' : H.f1);
     var lap = f.lap && f.laps ? 'Lap ' + f.lap + '/' + f.laps : '';
-    show(f.key, f.img || '', [heading, f.name, [f.team, f.meeting].filter(Boolean).join('  ·  '), f.winner ? ['WINNER', f.number ? '#' + f.number : '', f.session] : ['P1', f.number ? '#' + f.number : '', race ? lap : ''], false, '', []]);
+    show(f.key, f.img || '', [heading, f.name, [f.team, f.meeting].filter(Boolean).join('  ·  '), f.winner ? ['WINNER', f.number ? '#' + f.number : '', f.session] : ['P1', f.number ? '#' + f.number : '', race ? lap : (f.stage || '')], false, '', []]);
     // P2 and P3 with their gap to the leader (or the final gap on the winner screen)
     var pod = (f.podium || []).map(function (p) {
       return '<div class="pod" style="--c:' + esc(p.color) + '">' + (p.img ? '<img src="' + esc(p.img) + '" alt="">' : '') + '<div class="p">P' + p.pos + '</div><div class="n"><b>' + esc(p.name) + '</b><span>' + esc(p.gap || p.team) + '</span></div></div>';
@@ -339,6 +339,11 @@
     if (t && el.getAttribute('data-id') !== String(t.id)) { el.textContent = t.text; el.className = 'on ' + (t.kind || ''); el.setAttribute('data-id', t.id); }
     else if (!t) el.classList.remove('on');
   }
+  // Game mode: the game's poster (or a console card) with the console colour as the accent
+  function renderGame() {
+    var g = live.game; if (!g) return;
+    show(g.key, g.src, [H.game, g.title || '', noTitle ? [g.title, g.sub].filter(Boolean).join('  ·  ') : (g.sub || ''), g.chips || [], false, '', []]);
+  }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function apply(next) {
     var prevMode = live.mode;
@@ -347,7 +352,10 @@
     if (live.mode !== 'idle' && trailer) stopTrailer();
     $('black').classList.toggle('on', live.mode === 'black');
     document.body.classList.toggle('f1', live.mode === 'f1');
+    document.body.classList.toggle('game', live.mode === 'game');
+    document.body.style.setProperty('--accent', live.mode === 'game' && live.game ? (live.game.color || '#e8414f') : '#e8414f');
     if (live.mode === 'f1') { renderF1(); return; }
+    if (live.mode === 'game') { renderGame(); return; }
     if (live.mode === 'playing') {
       var i = -1; live.sessions.forEach(function (s, n) { if (s.id === prevId) i = n; });
       sessIdx = i >= 0 ? i : 0;
