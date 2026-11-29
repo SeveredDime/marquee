@@ -40,6 +40,7 @@ const CFG = {
     trailer: env('HEADING_TRAILER', 'Now Previewing').trim(),
     f1: env('HEADING_F1', 'Race Leader').trim(),
     custom: env('HEADING_CUSTOM', 'Spotlight').trim(),
+    game: env('HEADING_GAME', 'Now Playing').trim(),
   },
   rotate: ['90', '180', '270'].includes(env('ROTATE', '0').trim()) ? Number(env('ROTATE', '0').trim()) : 0,
   showStudio: !/^(0|false|no)$/i.test(env('SHOW_STUDIO', 'true')),
@@ -581,26 +582,174 @@ function serveF1Card(k, res) {
 }
 { const base = extraSources; extraSources = () => { const x = base(); if (F1_CARDS_EVERY && f1Cards.length) x.push({ every: F1_CARDS_EVERY, items: f1Cards.slice() }); return x; }; }
 
+
+// ---------- games (Home Assistant Xbox and PlayStation Network integrations) ----------
+// Shows the game a listed player is playing, with its poster. GAME_GATE_ENTITY is optional: when set, a game only
+// shows while that entity (e.g. an AV receiver) is on and switched to an input listed in GAME_GATE_SOURCES, and the
+// input decides which console is shown. A console with no game info (or the Switch, which shares none) gets a card.
+const csv = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+const CONSOLE = { xbox: 'xbox', playstation: 'playstation', ps: 'playstation', ps4: 'playstation', ps5: 'playstation', psn: 'playstation', switch: 'switch', nintendo: 'switch' };
+const G = {
+  xbox: csv(env('GAME_XBOX_PLAYERS', '')), psn: csv(env('GAME_PSN_PLAYERS', '')),
+  gate: env('GAME_GATE_ENTITY', '').trim(),
+  // "XBOX Series X=xbox, PS5=playstation, Switch=switch": receiver input name = console
+  sources: new Map(csv(env('GAME_GATE_SOURCES', '')).map(p => p.split('=')).filter(p => p.length === 2 && CONSOLE[p[1].trim().toLowerCase()])
+    .map(([k, v]) => [k.trim().toLowerCase(), CONSOLE[v.trim().toLowerCase()]])),
+  cards: !/^(0|false|no)$/i.test(env('GAME_CARDS', 'true')),
+};
+G.on = !!(CFG.haUrl && CFG.haToken && (G.xbox.length || G.psn.length || G.gate));
+const GAME_LOOK = {
+  xbox: { name: 'Xbox', color: '#107c10' },
+  playstation: { name: 'PlayStation', color: '#0070d1' },
+  switch: { name: 'Nintendo Switch', color: '#e60012' },
+};
+let game = null, gameEnt = [], gameFound = 0, gameWarned = 0;
+const gameImgs = new Map();   // id -> { entity, poster }
+const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// Find each player's "Now Playing" sensor and poster image by friendly name, so it works whatever the entity ids are.
+async function gameDiscover() {
+  if (!G.xbox.length && !G.psn.length) return;
+  if (Date.now() - gameFound < (gameEnt.length ? 3600e3 : 600e3)) return;
+  gameFound = Date.now();
+  const r = await fetch(`${CFG.haUrl}/api/states`, { headers: { Authorization: 'Bearer ' + CFG.haToken }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const all = (await r.json()).map(s => ({ id: s.entity_id, name: String((s.attributes || {}).friendly_name || s.entity_id), n: normName((s.attributes || {}).friendly_name || s.entity_id) }));
+  const out = [];
+  for (const [con, players] of [['xbox', G.xbox], ['playstation', G.psn]]) for (const player of players) {
+    const p = normName(player);
+    const mine = all.filter(e => e.n.includes(p));
+    const sensor = mine.find(e => e.id.startsWith('sensor.') && /now\s*playing$/i.test(e.name));
+    const poster = mine.find(e => e.id.startsWith('image.') && /poster$/i.test(e.name));
+    const art = mine.find(e => e.id.startsWith('image.') && /(now\s*playing|now\s*playing\s*artwork|box\s*art)$/i.test(e.name));
+    if (!sensor) { log(`Games: no "Now Playing" sensor found in Home Assistant for ${con} player "${player}"`); continue; }
+    out.push({ con, player, sensor: sensor.id, image: (poster || art || {}).id || '', poster: !!poster });
+  }
+  const sig = JSON.stringify(out);
+  if (sig !== JSON.stringify(gameEnt)) { log('Games: watching ' + (out.map(e => `${e.player} (${e.sensor}${e.image ? ', ' + e.image : ''})`).join('; ') || 'nobody')); gameEnt = out; haReconnect(); }
+}
+const gameIds = () => [G.gate].concat(gameEnt.flatMap(e => [e.sensor, e.image])).filter(Boolean);
+async function pollGamesOnce() {
+  try {
+    await gameDiscover();
+    let want = null;   // null = any console
+    if (G.gate) {
+      const s = await haTry(G.gate);
+      const a = s.attributes || {};
+      if (/^(off|standby|unavailable|unknown|idle)$/i.test(String(s.state))) { game = null; return; }
+      const src = String(a.source || a.app_name || s.state || '').trim().toLowerCase();
+      want = G.sources.get(src) || null;
+      if (!want) { game = null; return; }
+    }
+    // Most recently started game among the players on that console.
+    const ents = gameEnt.filter(e => !want || e.con === want);
+    const states = await Promise.all(ents.map(e => haTry(e.sensor)));
+    const playing = ents.map((e, i) => Object.assign({ st: states[i] }, e)).filter(x => !isUnset(x.st.state))
+      .sort((a, b) => String(b.st.last_changed || '').localeCompare(String(a.st.last_changed || '')));
+    const p = playing[0];
+    if (!p) { game = want && G.cards ? gameCard(want) : null; return; }
+    const a = p.st.attributes || {}, look = GAME_LOOK[p.con];
+    const title = String(p.st.state);
+    let src = '', stamp = '';
+    if (p.image) { const im = await haTry(p.image); stamp = String(im.state || ''); if (!isUnset(stamp)) { const id = 'g' + normName(p.image); gameImgs.set(id, { entity: p.image, poster: p.poster, title, con: p.con }); src = '/game?k=' + id + '&v=' + encodeURIComponent(stamp + title); } }
+    if (!src) { gameCardSvg.set('t', gameSvg(p.con, title)); src = '/gamecard?k=t&v=' + encodeURIComponent(title); }
+    const who = CFG.hideUser ? '' : (CFG.userNames.get(p.player.toLowerCase()) || p.player);
+    const genres = Array.isArray(a.genres) ? a.genres : csv(a.genres);
+    const age = a.min_age !== undefined && a.min_age !== null && a.min_age !== '' ? (/^\d+$/.test(String(a.min_age)) ? a.min_age + '+' : String(a.min_age)) : '';
+    game = { key: 'g:' + p.con + ':' + title + ':' + stamp, con: p.con, color: look.color, src, title,
+      sub: [a.platform || look.name, who].filter(Boolean).join('  ·  '), chips: [age, genres[0] || ''] };
+  } catch (e) { if (Date.now() - gameWarned > 600e3) { log('Games: Home Assistant check failed:', e.message); gameWarned = Date.now(); } game = null; }
+}
+// A poster-shaped card for a console (no game info) or a game without poster art.
+const gameCardSvg = new Map();
+function gameSvg(con, title, art) {
+  const L = GAME_LOOK[con] || GAME_LOOK.xbox;
+  const glow = `<defs><radialGradient id="gg" cx="50%" cy="42%" r="70%"><stop offset="0" stop-color="${L.color}" stop-opacity=".55"/><stop offset="1" stop-color="${L.color}" stop-opacity="0"/></radialGradient>`
+    + `<filter id="bl"><feGaussianBlur stdDeviation="40"/></filter><clipPath id="cp"><rect x="150" y="260" width="700" height="700" rx="36"/></clipPath></defs>`;
+  const mark = con === 'switch'
+    ? `<rect x="330" y="360" width="150" height="400" rx="75" fill="#e60012"/><rect x="520" y="360" width="150" height="400" rx="75" fill="#00b2e3"/><circle cx="405" cy="470" r="30" fill="#101218"/><circle cx="595" cy="640" r="30" fill="#101218"/>`
+    : `<circle cx="500" cy="560" r="230" fill="none" stroke="${L.color}" stroke-width="34"/><text x="500" y="610" text-anchor="middle" fill="#f4f5f7" font-size="140" font-weight="800">${con === 'playstation' ? 'PS' : 'X'}</text>`;
+  const img = art ? `<image x="-100" y="-100" width="1200" height="1700" preserveAspectRatio="xMidYMid slice" href="${art}" xlink:href="${art}" filter="url(#bl)" opacity=".55"/>`
+    + `<image x="150" y="260" width="700" height="700" preserveAspectRatio="xMidYMid slice" href="${art}" xlink:href="${art}" clip-path="url(#cp)"/>` : mark;
+  const t = String(title || '');
+  const big = t.length > 22 ? 52 : 70;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 1500" width="1000" height="1500" font-family="Inter, Roboto, 'Segoe UI', Arial, sans-serif">${glow}`
+    + `<rect width="1000" height="1500" rx="28" fill="#101218"/>` + (art ? img + `<rect width="1000" height="1500" rx="28" fill="url(#gg)"/>` : `<rect width="1000" height="1500" rx="28" fill="url(#gg)"/>` + img)
+    + `<text x="500" y="150" text-anchor="middle" fill="#9aa0aa" font-size="34" font-weight="600" letter-spacing="10">NOW PLAYING ON</text>`
+    + `<text x="500" y="${t ? 1120 : 1150}" text-anchor="middle" fill="#f4f5f7" font-size="${t ? 44 : 84}" font-weight="${t ? 600 : 800}" letter-spacing="${t ? 6 : 0}">${esc(t ? L.name.toUpperCase() : L.name)}</text>`
+    + (t ? `<text x="500" y="1250" text-anchor="middle" fill="#f4f5f7" font-size="${big}" font-weight="800">${esc(t.length > 34 ? t.slice(0, 33) + '…' : t)}</text>` : '')
+    + `<rect x="420" y="1360" width="160" height="10" rx="5" fill="${L.color}"/></svg>`;
+}
+function gameCard(con) {
+  gameCardSvg.set(con, gameSvg(con, ''));
+  const L = GAME_LOOK[con];
+  return { key: 'g:' + con + ':card', con, color: L.color, src: '/gamecard?k=' + con, title: L.name, sub: '', chips: [] };
+}
+function serveGameCard(k, res) {
+  const svg = gameCardSvg.get(k);
+  if (!svg) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache' });
+  res.end(svg);
+}
+// Game art comes through Home Assistant's image proxy. Poster art is sent as is; other art is framed on a card.
+async function serveGame(id, res) {
+  const g = gameImgs.get(id);
+  if (!g) { res.writeHead(404); return res.end(); }
+  const ck = 'game:' + id + ':' + g.title;
+  let out = imgCache.get(ck);
+  if (!out) {
+    const r = await fetch(`${CFG.haUrl}/api/image_proxy/${g.entity}`, { headers: { Authorization: 'Bearer ' + CFG.haToken }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) { res.writeHead(502); return res.end(); }
+    const buf = Buffer.from(await r.arrayBuffer()), type = r.headers.get('content-type') || 'image/jpeg';
+    if (g.poster) { out = buf; out.type = type; }
+    else { out = Buffer.from(gameSvg(g.con, g.title, `data:${type};base64,${buf.toString('base64')}`)); out.type = 'image/svg+xml'; }
+    imgCache.set(ck, out);
+    if (imgCache.size > 300) imgCache.delete(imgCache.keys().next().value);
+  }
+  res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'public, max-age=3600' });
+  res.end(out);
+}
+const gameSig = () => game ? game.key : '';
+let gameBusy = false, gameAgain = false;
+async function pollGames() {
+  if (gameBusy) { gameAgain = true; return; }
+  gameBusy = true;
+  const before = gameSig();
+  try { await pollGamesOnce(); } finally {
+    gameBusy = false;
+    if (gameSig() !== before) { log(game ? `Games: ${game.title} (${GAME_LOOK[game.con].name})` : 'Games: nothing playing, back to posters'); recompute(); }
+    if (gameAgain) { gameAgain = false; pollGames(); }
+  }
+}
+
 // Home Assistant pushes changes to the top three, session, flag and lap sensors over its websocket, so a lead change
 // reaches the screen within about a second. The 30 second check above is only a fallback.
-let haWsDelay = 5000, haWsWarned = false;
+let haWsDelay = 5000, haWsWarned = false, haWs = null;
+const f1Ids = () => CFG.f1Leader ? [F1E.leader, F1E.p2, F1E.p3, F1E.session, F1E.status, F1E.lap, F1E.track, F1E.replay] : [];
+function haReconnect() { if (haWs) try { haWs.close(); } catch (e) {} }
 function haWatch() {
   if (typeof WebSocket !== 'function') return;
-  let ws, timer = null;
-  try { ws = new WebSocket(CFG.haUrl.replace(/^http/i, 'ws').replace(/\/+$/, '') + '/api/websocket'); } catch (e) { return setTimeout(haWatch, 60000); }
+  let ws, timer = null, gtimer = null;
+  try { ws = haWs = new WebSocket(CFG.haUrl.replace(/^http/i, 'ws').replace(/\/+$/, '') + '/api/websocket'); } catch (e) { return setTimeout(haWatch, 60000); }
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: CFG.haToken }));
-    else if (m.type === 'auth_invalid') { log('F1: Home Assistant rejected the token for live updates'); ws.close(); }
+    else if (m.type === 'auth_invalid') { log('Home Assistant rejected the token for live updates'); ws.close(); }
     else if (m.type === 'auth_ok') {
       haWsDelay = 5000; haWsWarned = false;
-      ws.send(JSON.stringify({ id: 1, type: 'subscribe_entities', entity_ids: [F1E.leader, F1E.p2, F1E.p3, F1E.session, F1E.status, F1E.lap, F1E.track, F1E.replay] }));
-      log('F1: live updates from Home Assistant connected');
-    } else if (m.type === 'event') { clearTimeout(timer); timer = setTimeout(pollF1, 250); }
+      const ids = f1Ids().concat(G.on ? gameIds() : []);
+      ws.send(JSON.stringify({ id: 1, type: 'subscribe_entities', entity_ids: ids }));
+      log('Live updates from Home Assistant connected');
+    } else if (m.type === 'event') {
+      const ev2 = m.event || {}, changed = Object.keys(Object.assign({}, ev2.a, ev2.c));
+      const gids = G.on ? gameIds() : [];
+      if (!changed.length || changed.some(id => !gids.includes(id))) { clearTimeout(timer); timer = setTimeout(pollF1, 250); }
+      if (changed.some(id => gids.includes(id))) { clearTimeout(gtimer); gtimer = setTimeout(pollGames, 300); }
+    }
   };
   ws.onerror = () => {};
   ws.onclose = () => {
-    if (!haWsWarned) { log('F1: live updates from Home Assistant disconnected, retrying'); haWsWarned = true; }
+    if (haWs === ws) haWs = null;
+    if (!haWsWarned) { log('Live updates from Home Assistant disconnected, retrying'); haWsWarned = true; }
     setTimeout(haWatch, haWsDelay); haWsDelay = Math.min(haWsDelay * 2, 300000);
   };
 }
@@ -646,17 +795,17 @@ function recompute() {
     const theaterOn = [...role.values()].includes('dark');
     // Paused streams are skipped so the slideshow keeps going. Theater sessions follow theaterRole().
     const shown = all.filter(s => s.state !== 'paused' && (!s.theater || role.get(s.id) === 'show'));
-    const mode = theaterOn ? 'black' : f1 ? 'f1' : (shown.length ? 'playing' : 'idle');
+    const mode = theaterOn ? 'black' : f1 ? 'f1' : game ? 'game' : (shown.length ? 'playing' : 'idle');
     // Only what changes the picture goes in the signature; progress is interpolated client-side.
-    const sig = mode + '|' + f1Sig() + '|' + shown.map(s => [s.id, s.key, s.state, s.resolution, s.audio, s.user, s.player].join(':')).join(',');
+    const sig = mode + '|' + f1Sig() + '|' + gameSig() + '|' + shown.map(s => [s.id, s.key, s.state, s.resolution, s.audio, s.user, s.player].join(':')).join(',');
     // Re-sync progress occasionally (seek/pause drift) without forcing a redraw of the poster.
     const drift = shown.some(s => { const o = state.sessions.find(x => x.id === s.id); return o && Math.abs((o.viewOffset + (o.state === 'playing' ? Date.now() - state.at : 0)) - s.viewOffset) > 15000; });
     if (sig !== signature || drift) {
       signature = sig;
       const prevMode = state.mode;
-      state = { mode, sessions: mode === 'playing' ? shown : [], f1: mode === 'f1' ? f1 : null, at: Date.now() };
+      state = { mode, sessions: mode === 'playing' ? shown : [], f1: mode === 'f1' ? f1 : null, game: mode === 'game' ? game : null, at: Date.now() };
       broadcast();
-      if (mode !== 'f1' || prevMode !== 'f1') log(`State -> ${mode}${mode === 'playing' ? ': ' + shown.map(s => s.title + ' [' + s.state + ']').join(', ') : ''}`);
+      if (mode !== 'f1' || prevMode !== 'f1') log(`State -> ${mode}${mode === 'playing' ? ': ' + shown.map(s => s.title + ' [' + s.state + ']').join(', ') : mode === 'game' ? ': ' + game.title : ''}`);
     }
   }
 }
@@ -697,6 +846,8 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/api/library') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(buildPlaylist(200))); }
     if (u.pathname === '/trailer') return serveTrailer(u.searchParams.get('k') || '', req, res);
     if (u.pathname === '/ext') return await serveExt(u.searchParams.get('k') || '', res);
+    if (u.pathname === '/game') return await serveGame(u.searchParams.get('k') || '', res);
+    if (u.pathname === '/gamecard') return serveGameCard(u.searchParams.get('k') || '', res);
     if (u.pathname === '/f1card') return serveF1Card(u.searchParams.get('k') || '', res);
     if (u.pathname.startsWith('/custom/')) return serveCustom(decodeURIComponent(u.pathname.slice(8)), res);
     if (u.pathname === '/img') return await image(u.searchParams.get('t') || '', res);
@@ -721,7 +872,12 @@ setInterval(loadRadarrMovies, 60 * 60 * 1000);
 poll();
 setInterval(poll, CFG.pollSeconds * 1000);
 if (CFG.f1Leader && CFG.haUrl && CFG.haToken) {
-  pollF1(); haWatch();
+  pollF1();
   setInterval(() => { if (f1 && !f1.winner) f1LoadPositions(true).then(pollF1, () => {}); else pollF1(); }, 5000);   // gaps and pit stops; also the fallback if live updates drop
   buildF1Cards(); setInterval(buildF1Cards, 10 * 60 * 1000);
 }
+if (G.on) {
+  log(`Games: Xbox players ${G.xbox.join(', ') || 'none'}, PlayStation players ${G.psn.join(', ') || 'none'}, ` + (G.gate ? `only while ${G.gate} is on ${[...G.sources.keys()].join(' / ') || '(no inputs listed in GAME_GATE_SOURCES)'}` : 'whenever one of them is playing'));
+  pollGames(); setInterval(pollGames, 15000);   // fallback if live updates drop
+}
+if (CFG.haUrl && CFG.haToken && (CFG.f1Leader || G.on)) gameDiscover().catch(() => {}).then(haWatch);

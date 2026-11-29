@@ -7,7 +7,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/SeveredDime/marquee</Support>
   <Project>https://github.com/SeveredDime/marquee</Project>
-  <Overview>Flicker-free Now Showing poster display for Plex on a portrait TV, with Radarr Coming Soon and trailers, and live Formula 1 screens from Home Assistant.</Overview>
+  <Overview>Flicker-free Now Showing poster display for Plex on a portrait TV, with Radarr Coming Soon and trailers, live Formula 1 screens and Xbox/PlayStation game posters from Home Assistant.</Overview>
   <Category>MediaApp:Video</Category>
   <WebUI>http://[IP]:[PORT:8686]/</WebUI>
   <Icon>https://raw.githubusercontent.com/walkxcode/dashboard-icons/main/png/plex.png</Icon>
@@ -50,5 +50,11 @@
   <Config Name="F1 Leader" Target="F1_LEADER" Default="true" Mode="" Description="Show the F1 race leader during live sessions and replays" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
   <Config Name="F1 Winner Minutes" Target="F1_WINNER_MINUTES" Default="15" Mode="" Description="Minutes to show the winner after a race (0 = off)" Type="Variable" Display="advanced" Required="false" Mask="false">15</Config>
   <Config Name="F1 Cards Every" Target="F1_CARDS_EVERY" Default="8" Mode="" Description="Race-week countdown and standings cards every N posters (0 = off)" Type="Variable" Display="advanced" Required="false" Mask="false">8</Config>
+  <Config Name="Game: Xbox Players" Target="GAME_XBOX_PLAYERS" Default="" Mode="" Description="Xbox gamertags to show game posters for, e.g. PlayerOne,PlayerTwo (HA Xbox integration)" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Game: PlayStation Players" Target="GAME_PSN_PLAYERS" Default="" Mode="" Description="PlayStation online IDs (HA PlayStation Network integration)" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Game: Only While Entity" Target="GAME_GATE_ENTITY" Default="" Mode="" Description="Optional: only show games while this HA entity (e.g. media_player.theater_receiver) is on a console input below" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Game: Console Inputs" Target="GAME_GATE_SOURCES" Default="" Mode="" Description="Input name = console, e.g. HDMI 1=xbox, PS5=playstation, Switch=switch" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Game: Console Cards" Target="GAME_CARDS" Default="true" Mode="" Description="Show a console card when a console input is on but no game is reported (always for Switch)" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+  <Config Name="Heading: Game" Target="HEADING_GAME" Default="Now Playing" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Now Playing</Config>
   <Config Name="TZ" Target="TZ" Default="America/New_York" Mode="" Description="Time zone for end times and race countdowns" Type="Variable" Display="always" Required="false" Mask="false">America/New_York</Config>
 </Container>
