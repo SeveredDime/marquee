@@ -17,6 +17,8 @@ const CFG = {
   theaterMode: env('THEATER_MODE', 'black').toLowerCase(), // black | poster
   // THEATER_FADE: all = any theater playback fades to black, movies = only movies do (TV episodes show like any other stream)
   theaterFade: /^movies?$/i.test(env('THEATER_FADE', 'all').trim()) ? 'movies' : 'all',
+  // LOCAL_FIRST: streams on your own network beat streams from people watching remotely (outside the house)
+  localFirst: !/^(0|false|no)$/i.test(env('LOCAL_FIRST', 'true')),
   hideUser: /^(1|true|yes)$/i.test(env('HIDE_USER', 'true')),
   hidePlayer: /^(1|true|yes)$/i.test(env('HIDE_PLAYER', 'true')),
   // USER_NAMES: "plexuser=Friendly Name, otheruser=Mom" (matched on Plex user name or user id, case-insensitive)
@@ -370,6 +372,7 @@ function shapeSession(m) {
     user: (() => { const n = viewerName(m); return CFG.hideUser ? '' : n; })(),
     player: CFG.hideUser || CFG.hidePlayer ? '' : ((m.Player && m.Player.title) || ''),
     theater: isTheater(m),
+    local: !!((m.Session && m.Session.location === 'lan') || (m.Player && (m.Player.local === true || m.Player.local === '1' || m.Player.local === 1))),
   };
 }
 
@@ -798,8 +801,13 @@ function recompute() {
     const role = new Map(all.filter(s => s.theater).map(s => [s.id, theaterRole(s)]));
     const theaterOn = [...role.values()].includes('dark');
     // Paused streams are skipped so the slideshow keeps going. Theater sessions follow theaterRole().
-    const shown = all.filter(s => s.state !== 'paused' && (!s.theater || role.get(s.id) === 'show'));
-    const mode = theaterOn ? 'black' : f1 ? 'f1' : game ? 'game' : (shown.length ? 'playing' : 'idle');
+    const active = all.filter(s => s.state !== 'paused' && (!s.theater || role.get(s.id) === 'show'));
+    // Priority: the theater player (fades to black, or its show is shown) > F1 > a game in the theater
+    // > streams at home > streams from people watching remotely (LOCAL_FIRST).
+    const theaterShown = active.filter(s => s.theater);
+    const home = CFG.localFirst && active.some(s => s.local) ? active.filter(s => s.local) : active;
+    const shown = theaterShown.length ? theaterShown : home;
+    const mode = theaterOn ? 'black' : theaterShown.length ? 'playing' : f1 ? 'f1' : game ? 'game' : (shown.length ? 'playing' : 'idle');
     // Only what changes the picture goes in the signature; progress is interpolated client-side.
     const sig = mode + '|' + f1Sig() + '|' + gameSig() + '|' + shown.map(s => [s.id, s.key, s.state, s.resolution, s.audio, s.user, s.player].join(':')).join(',');
     // Re-sync progress occasionally (seek/pause drift) without forcing a redraw of the poster.

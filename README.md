@@ -34,6 +34,7 @@ _Two Xbox games with their poster art, a PlayStation game's square art framed as
 ## A few things I cared about
 
 - **No flicker.** Each new poster is fully loaded before it fades in, and the screen only changes when it actually needs to.
+- **Home comes first.** The theater player wins, then a game in the theater, then streams at home, and only then people watching your Plex remotely.
 - **Paused streams don't hold the screen.** With several people on Plex, someone is always paused, so paused streams are skipped and the slideshow keeps going. Resume and the poster comes back.
 - **Light on the server.** It's a single small Node.js program with nothing extra to install, and it checks Plex every few seconds.
 - **Your passwords stay put.** The Plex, Radarr and Home Assistant keys live in the container. The TV's browser never sees them.
@@ -92,6 +93,7 @@ Every setting is an environment variable (a field in the Unraid template).
 | `HIDE_USER` | `true` | Hide who is watching. Set to `false` to show "Watching: name" under the progress bar |
 | `USER_NAMES` | (none) | Friendly names for Plex users, e.g. `jsmith=John, kidsaccount=The Kids`. Matched on Plex user name or user id, not case-sensitive. Users not listed show their Plex name. The container log prints each Plex user name the first time it is seen |
 | `HIDE_PLAYER` | `true` | Hide the player/device name next to the viewer |
+| `LOCAL_FIRST` | `true` | Streams on your home network win: while anyone at home is playing something, streams from people watching remotely are left off the screen |
 | `POLL_SECONDS` | `5` | How often Plex is checked |
 | `THEATER_NAME` | *(blank)* | Your theater's name, shown large across the top (e.g. `My Home Theater`). The mode line (Now Available, Now Playing, Coming Soon, Now Previewing, Spotlight) moves underneath in smaller type. Blank keeps the original header. |
 | `ROTATE` | `0` | Turn the whole display for a sideways-mounted TV whose player only outputs landscape: `270` (counter-clockwise), `90` (clockwise) or `180`. Add `?rotate=` to the page URL to try a value without restarting. |
