@@ -38,7 +38,7 @@ _Two Xbox games with their poster art, a PlayStation game's square art framed as
 - **Paused streams don't hold the screen.** With several people on Plex, someone is always paused, so paused streams are skipped and the slideshow keeps going. Resume and the poster comes back.
 - **Light on the server.** It's a single small Node.js program with nothing extra to install, and it checks Plex every few seconds.
 - **Your passwords stay put.** The Plex, Radarr and Home Assistant keys live in the container. The TV's browser never sees them.
-- **Easy to tweak.** Headings, the theater name across the top, how often things rotate, what ratings or genres to skip at certain hours: all of it in in the Unraid template.
+- **Easy to tweak.** Headings, the theater name across the top, how often things rotate, what ratings or genres to skip at certain hours: all of it on a settings page in your browser, with a plain-English explanation next to every option.
 
 ## Install on Unraid
 
@@ -52,8 +52,9 @@ _Two Xbox games with their poster art, a PlayStation game's square art framed as
    ```sh
    cp unraid/my-marquee.xml /boot/config/plugins/dockerMan/templates-user/my-marquee.xml
    ```
-3. In Unraid go to **Docker > Add Container**, pick **marquee** from the template list, fill in your Plex address and Plex token, and click **Apply**.
-4. On the TV, open `http://<unraid-ip>:8686`.
+3. In Unraid go to **Docker > Add Container**, pick **marquee** from the template list and click **Apply**.
+4. Click the Marquee icon in the Docker tab and choose **WebUI** (or open `http://<unraid-ip>:8686/settings`). Enter your Plex address and token, press **Test Plex connection**, then **Save and apply**. Everything else is optional and explained on the page.
+5. On the TV, open `http://<unraid-ip>:8686`.
 
 To update later: `cd /mnt/user/appdata/marquee/marquee && git pull && docker build -t marquee:latest .`, then restart the container from the Docker tab.
 
@@ -63,26 +64,40 @@ To update later: `cd /mnt/user/appdata/marquee/marquee && git pull && docker bui
 git clone https://github.com/SeveredDime/marquee.git && cd marquee
 docker build -t marquee:latest .
 docker run -d --name marquee -p 8686:8686 \
-  -e PLEX_URL=http://192.168.1.100:32400 \
-  -e PLEX_TOKEN=your-plex-token \
+  -v /path/to/marquee-config:/config \
   -e TZ=America/New_York \
   --restart unless-stopped marquee:latest
 ```
+
+Then open `http://<server>:8686/settings` to connect Plex and set everything up.
 
 Add `-v /path/to/posters:/posters:ro` for your own images and `-v /path/to/movies:/movies:ro` for local trailer files.
 
 ## Optional extras
 
-- **Coming Soon and trailers:** set `RADARR_URL` and `RADARR_API_KEY`.
+- **Coming Soon and trailers:** connect Radarr on the settings page.
 - **Formula 1 screens:** see [docs/home-assistant-f1.md](docs/home-assistant-f1.md).
-- **Sideways TV:** set `ROTATE` to `90`, `180` or `270` if your TV is mounted on its side but the player only outputs landscape.
+- **Game posters:** see [docs/games.md](docs/games.md).
+- **Sideways TV:** set **Rotate the display** if your TV is mounted on its side but the player only outputs landscape.
+
+## The settings page
+
+Open `http://<server>:8686/settings` (in Unraid, the container's **WebUI**). Settings are grouped by feature (Plex, screen and look, what happens when something plays, slideshow filters, your own pictures, Radarr, Home Assistant, Formula 1, games and headings), and every one says what it does and what it changes on the screen. **Save and apply** restarts Marquee in about a second and the TV refreshes by itself.
+
+- **Where they're saved:** `marquee.json` in the container's `/config` folder. Map it to a folder on your server (the Unraid template does: `/mnt/user/appdata/marquee/config`) or settings are lost when the container is updated.
+- **Template values still work.** Every setting is also an environment variable, so older templates and `docker run -e` keep working. A value saved on the settings page wins; anything you haven't changed there keeps following the template. Each setting shows where its value comes from, with a link to hand it back to the template.
+- **Tokens and keys** (Plex, Home Assistant, Radarr) can be entered on the page. They are never sent back to the browser, and if someone changes a server address the matching token has to be typed again, so a saved token can't be redirected to another machine.
+- **Password:** by default anyone on your home network can open the settings page. Set `SETTINGS_PASSWORD` in the template to require a password (the browser asks for it; any user name works).
+- **Template only:** the port, the folders (`/config`, `/posters`, `/movies`), `TZ` and `SETTINGS_PASSWORD`.
 
 ## All settings
 
-Every setting is an environment variable (a field in the Unraid template).
+The settings page covers all of these. The variable names are for templates and `docker run`.
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `SETTINGS_PASSWORD` | *(blank)* | Template only. Password for the settings page; blank = no password |
+| `CONFIG_DIR` | `/config` | Template only. Folder where the settings page saves `marquee.json` |
 | `PLEX_URL` | `http://localhost:32400` | Your Plex server |
 | `PLEX_TOKEN` | (required) | Plex token |
 | `LIBRARIES` | all movie libraries | Comma-separated library names for idle posters |

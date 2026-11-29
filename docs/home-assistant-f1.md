@@ -12,9 +12,10 @@ Marquee can show live Formula 1 timing on the display. It reads the data from th
    **race week** and **driver standings**.
 3. In Home Assistant, open your profile, go to **Security**, and create a
    **long-lived access token**.
-4. In the Marquee template, set **Home Assistant URL** (for example
-   `http://192.168.1.100:8123`) and paste the token into **Home Assistant Token**.
-5. Restart Marquee. The container log says `F1: live updates connected` when it works.
+4. On Marquee's settings page (`http://<server>:8686/settings`), under **Home Assistant**, enter the
+   address (for example `http://192.168.1.100:8123`) and paste the token, press **Test Home Assistant
+   connection**, then **Save and apply**. The F1 options are in the **Formula 1** section.
+   The container log says `Live updates from Home Assistant connected` when it works.
 
 Marquee only reads from Home Assistant. It never changes anything there.
 
@@ -96,7 +97,8 @@ actions:
 
 ## Different entity names
 
-If your entities are named differently, point Marquee at them with
+If your entities are named differently, turn on **Show advanced settings** on the settings page and
+change them in the **Formula 1** section, or set
 `F1_LEADER_ENTITY`, `F1_SESSION_ENTITY`, `F1_DRIVERS_ENTITY`, `F1_LAP_ENTITY`,
 `F1_POSITIONS_ENTITY`, `F1_TRACK_ENTITY`, `F1_STATUS_ENTITY`, `F1_NEXT_RACE_ENTITY`,
 `F1_RACE_WEEK_ENTITY`, `F1_STANDINGS_ENTITY` and `F1_REPLAY_ENTITY`.
