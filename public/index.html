@@ -385,7 +385,13 @@
     slideTimer = setInterval(advance, slideMs);
     progTimer = setInterval(tickProgress, 5000);
     var es = new EventSource('/events');
-    es.onmessage = function (e) { try { apply(JSON.parse(e.data)); } catch (x) {} };
+    var build = null;
+    es.onmessage = function (e) {
+      var d; try { d = JSON.parse(e.data); } catch (x) { return; }
+      // Marquee was updated: reload so the screen runs the new page (the old one may not know new screens).
+      if (d.build) { if (build && d.build !== build) { location.reload(); return; } build = d.build; }
+      try { apply(d); } catch (x) {}
+    };
   });
 
   // Safety net: a full reload once a day keeps long-running kiosk browsers healthy (at 4 AM, when nothing should be playing).

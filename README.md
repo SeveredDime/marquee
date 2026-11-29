@@ -26,9 +26,9 @@ We are big F1 Fans, so Marquee can also hook into F1 integration in Home Assista
 
 When someone is playing on Xbox or PlayStation, Marquee shows the game's poster with the console colour, using Home Assistant's Xbox and PlayStation Network integrations. The Switch doesn't share what game is running, so it gets a "Now Playing on Nintendo Switch" card instead. See [Game posters](docs/games.md) for setup, including how to only show games played through one room's receiver.
 
-![Xbox game poster, Xbox and Nintendo Switch console cards, and a PlayStation game](docs/images/games.jpg)
+![Xbox game posters, a PlayStation game and the Nintendo Switch card](docs/images/games.jpg)
 
-_Sample screens with made-up games: an Xbox game poster, the Xbox card when no game is running, the Switch card, and a PlayStation game's square art framed as a poster._
+_Two Xbox games with their poster art, a PlayStation game's square art framed as a poster, and the Switch card._
 
 
 ## A few things I cared about

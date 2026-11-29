@@ -69,6 +69,8 @@ const CFG = {
 };
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+// Build id: changes whenever the code changes, so open TV pages reload themselves after an update.
+const BUILD = require('crypto').createHash('sha1').update(fs.readFileSync(__filename)).update(fs.readFileSync(path.join(__dirname, 'public', 'index.html'))).digest('hex').slice(0, 10);
 if (!CFG.plexToken) log('WARNING: PLEX_TOKEN is not set; Plex requests will fail.');
 
 async function plex(p) {
@@ -645,7 +647,9 @@ async function pollGamesOnce() {
     const states = await Promise.all(ents.map(e => haTry(e.sensor)));
     const playing = ents.map((e, i) => Object.assign({ st: states[i] }, e)).filter(x => !isUnset(x.st.state))
       .sort((a, b) => String(b.st.last_changed || '').localeCompare(String(a.st.last_changed || '')));
-    const p = playing[0];
+    // Everyone signed in on the same console reports the same game (e.g. a second profile left signed in),
+    // so among players on that title the one listed first in the template wins.
+    const p = playing.length ? playing.filter(x => x.st.state === playing[0].st.state).sort((a, b) => gameEnt.findIndex(e => e.sensor === a.sensor) - gameEnt.findIndex(e => e.sensor === b.sensor))[0] : null;
     if (!p) { game = want && G.cards ? gameCard(want) : null; return; }
     const a = p.st.attributes || {}, look = GAME_LOOK[p.con];
     const title = String(p.st.state);
@@ -654,7 +658,7 @@ async function pollGamesOnce() {
     if (!src) { gameCardSvg.set('t', gameSvg(p.con, title)); src = '/gamecard?k=t&v=' + encodeURIComponent(title); }
     const who = CFG.hideUser ? '' : (CFG.userNames.get(p.player.toLowerCase()) || p.player);
     const genres = Array.isArray(a.genres) ? a.genres : csv(a.genres);
-    const age = a.min_age !== undefined && a.min_age !== null && a.min_age !== '' ? (/^\d+$/.test(String(a.min_age)) ? a.min_age + '+' : String(a.min_age)) : '';
+    const age = a.min_age !== undefined && a.min_age !== null && a.min_age !== '' && String(a.min_age) !== '0' ? (/^\d+$/.test(String(a.min_age)) ? a.min_age + '+' : String(a.min_age)) : '';
     game = { key: 'g:' + p.con + ':' + title + ':' + stamp, con: p.con, color: look.color, src, title,
       sub: [a.platform || look.name, who].filter(Boolean).join('  ·  '), chips: [age, genres[0] || ''] };
   } catch (e) { if (Date.now() - gameWarned > 600e3) { log('Games: Home Assistant check failed:', e.message); gameWarned = Date.now(); } game = null; }
@@ -759,7 +763,7 @@ let signature = '';
 const clients = new Set();
 
 function broadcast() {
-  const payload = `data: ${JSON.stringify(state)}\n\n`;
+  const payload = `data: ${JSON.stringify(Object.assign({ build: BUILD }, state))}\n\n`;
   for (const res of clients) res.write(payload);
 }
 
@@ -836,7 +840,7 @@ http.createServer(async (req, res) => {
   try {
     if (u.pathname === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-      res.write(`retry: 5000\ndata: ${JSON.stringify(state)}\n\n`);
+      res.write(`retry: 5000\ndata: ${JSON.stringify(Object.assign({ build: BUILD }, state))}\n\n`);
       clients.add(res);
       const ka = setInterval(() => res.write(': ka\n\n'), 25000);
       req.on('close', () => { clearInterval(ka); clients.delete(res); });
