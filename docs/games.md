@@ -2,7 +2,7 @@
 
 Marquee can show the game being played on an Xbox or PlayStation, using Home Assistant. A playing game takes over the screen like a Plex movie does (a theater movie and a live F1 session still come first), and the posters come back when the game is closed.
 
-![Xbox game poster, Xbox and Nintendo Switch console cards, and a PlayStation game](images/games.jpg)
+![Xbox game posters, a PlayStation game and the Nintendo Switch card](images/games.jpg)
 
 ## What you need
 
@@ -33,6 +33,7 @@ Input names must match the receiver's source list in Home Assistant (not case-se
 
 - Games only show while the receiver is on and set to one of those inputs.
 - The input decides the console, so an Xbox game being played in another room won't show while the theater is on the PlayStation.
+- If several listed players report the same game (everyone signed in on that console does), the one listed first in `GAME_XBOX_PLAYERS` / `GAME_PSN_PLAYERS` is credited.
 - If the input is on but no game is reported (the Xbox home screen, or any Switch game), a console card shows instead. Set `GAME_CARDS=false` to keep the regular posters then.
 
 Leave `GAME_GATE_ENTITY` blank and Marquee shows a game whenever a listed player is playing, wherever they are.
