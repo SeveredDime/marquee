@@ -102,9 +102,12 @@ Marquee shows nothing until it's connected to Plex. Open the settings page and:
 Open `http://<server>:8686/settings` (in Unraid, the container's **WebUI**). Settings are grouped by feature: Plex, Screen and look, When something is playing, Slideshow filters, Your own posters and photos, Coming Soon and trailers (Radarr), Home Assistant, Formula 1, Game posters and Headings. Every setting says what it does and what it changes on the screen. Rarely needed ones are hidden until you turn on **Show advanced settings**.
 
 - **Save and apply** restarts Marquee in about a second, and the TV refreshes by itself.
-- **Where they're saved:** `marquee.json` in the container's `/config` folder.
+- **Where they're saved:** `marquee.json` in the container's `/config` folder. The file holds your tokens, so Marquee keeps it readable only by itself. Don't share it or copy it into a public place.
 - **Tokens and keys** (Plex, Home Assistant, Radarr) are never sent back to the browser. If someone changes a server address, the matching token has to be typed again, so a saved token can't be redirected to another machine.
-- **Password:** set **Settings Password** in the template (or `SETTINGS_PASSWORD` with `docker run`). The browser asks for it; any user name works.
+- **Password:** set **Settings Password** in the template (or `SETTINGS_PASSWORD` with `docker run`). The browser asks for it; any user name works. After 5 wrong tries, that device has to wait 15 minutes.
+- **Without a password**, the page only opens by the server's IP address or a home-network name (like `tower` or `tower.local`). To reach it through a domain name or reverse proxy, set a password.
+- **Keep it at home.** Don't forward port 8686 on your router. For access away from home, use a VPN such as Tailscale or WireGuard.
+- **Home Assistant tip:** Marquee only reads from Home Assistant, so you can create a separate non-admin user for it and use that user's token.
 - **Not on the page:** the port, the folders, the time zone and the password. Those stay in the template.
 
 ## Upgrading from an older version

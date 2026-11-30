@@ -2,3 +2,5 @@
 docs
 unraid
 *.md
+config
+marquee.json
