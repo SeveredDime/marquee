@@ -2,3 +2,8 @@ node_modules/
 .DS_Store
 *.log
 .env
+# Settings saved by the settings page hold tokens: never commit them
+config/
+marquee.json
+marquee.json.tmp
+*.bak*
