@@ -42,7 +42,9 @@ _Two Xbox games with their poster art, a PlayStation game's square art framed as
 
 ## Install on Unraid
 
-1. Open the Unraid terminal and download the code:
+The Unraid template only asks for the basics: the port, three folders, your time zone and an optional password. Everything else (Plex, Radarr, Home Assistant, how the screen looks) is set on Marquee's own settings page after it starts.
+
+1. Open the Unraid terminal and download and build Marquee:
    ```sh
    mkdir -p /mnt/user/appdata/marquee && cd /mnt/user/appdata/marquee
    git clone https://github.com/SeveredDime/marquee.git
@@ -52,11 +54,21 @@ _Two Xbox games with their poster art, a PlayStation game's square art framed as
    ```sh
    cp unraid/my-marquee.xml /boot/config/plugins/dockerMan/templates-user/my-marquee.xml
    ```
-3. In Unraid go to **Docker > Add Container**, pick **marquee** from the template list and click **Apply**.
-4. Click the Marquee icon in the Docker tab and choose **WebUI** (or open `http://<unraid-ip>:8686/settings`). Enter your Plex address and token, press **Test Plex connection**, then **Save and apply**. Everything else is optional and explained on the page.
+3. In Unraid go to **Docker > Add Container** and pick **marquee** from the template list. Check these, then click **Apply**:
+
+   | Field | What it's for |
+   |---|---|
+   | **Web Port** | Port for the poster page and the settings page. `8686` unless something else uses it. |
+   | **Settings** (`/config`) | Where your settings are saved. Leave it at `/mnt/user/appdata/marquee/config`, or settings are lost when the container is updated. |
+   | **Custom Posters** (`/posters`) | Optional. A folder of your own posters or family photos to mix into the slideshow. |
+   | **Movies Folder** (`/movies`) | Optional. Your movies share, read-only, so Marquee can play local trailer files. |
+   | **TZ** | Your time zone, e.g. `America/Chicago`. Used for end times, rating hours and race countdowns. |
+   | **Settings Password** | Optional (under **Show more settings**). Blank means anyone on your network can open the settings page. |
+
+4. Click the Marquee icon in the Docker tab and choose **WebUI** (or open `http://<unraid-ip>:8686/settings`) and follow [First-time setup](#first-time-setup) below.
 5. On the TV, open `http://<unraid-ip>:8686`.
 
-To update later: `cd /mnt/user/appdata/marquee/marquee && git pull && docker build -t marquee:latest .`, then restart the container from the Docker tab.
+To update later: `cd /mnt/user/appdata/marquee/marquee && git pull && docker build -t marquee:latest .`, then restart the container from the Docker tab. Your settings are kept in the `/config` folder.
 
 ## Install with Docker anywhere else
 
@@ -69,88 +81,48 @@ docker run -d --name marquee -p 8686:8686 \
   --restart unless-stopped marquee:latest
 ```
 
-Then open `http://<server>:8686/settings` to connect Plex and set everything up.
+Optional: add `-v /path/to/posters:/posters:ro` for your own images, `-v /path/to/movies:/movies:ro` for local trailer files, and `-e SETTINGS_PASSWORD=...` to password-protect the settings page.
 
-Add `-v /path/to/posters:/posters:ro` for your own images and `-v /path/to/movies:/movies:ro` for local trailer files.
+Then open `http://<server>:8686/settings` and follow [First-time setup](#first-time-setup).
 
-## Optional extras
+## First-time setup
 
-- **Coming Soon and trailers:** connect Radarr on the settings page.
-- **Formula 1 screens:** see [docs/home-assistant-f1.md](docs/home-assistant-f1.md).
-- **Game posters:** see [docs/games.md](docs/games.md).
-- **Sideways TV:** set **Rotate the display** if your TV is mounted on its side but the player only outputs landscape.
+Marquee shows nothing until it's connected to Plex. Open the settings page and:
+
+1. Under **Plex**, enter your Plex server address (e.g. `http://192.168.1.100:32400`) and your Plex token. Not sure where the token is? Plex's guide, [Finding an authentication token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/), shows how.
+2. Press **Test Plex connection**, then **Save and apply**. Posters from your movie libraries start showing on the TV within a few seconds.
+3. Under **When something is playing**, add your theater player (as Plex names it, e.g. `SHIELD Android TV`) to **Theater players** if you want the screen to go dark during movies.
+4. The rest is optional. Each section explains what it does:
+   - **Coming Soon and trailers (Radarr):** your Radarr address and API key.
+   - **Home Assistant**, then **Formula 1** and **Game posters:** see [docs/home-assistant-f1.md](docs/home-assistant-f1.md) and [docs/games.md](docs/games.md).
+   - **Screen and look:** theater name, how long each poster shows, and **Rotate the display** if your TV is mounted on its side but the player only outputs landscape.
 
 ## The settings page
 
-Open `http://<server>:8686/settings` (in Unraid, the container's **WebUI**). Settings are grouped by feature (Plex, screen and look, what happens when something plays, slideshow filters, your own pictures, Radarr, Home Assistant, Formula 1, games and headings), and every one says what it does and what it changes on the screen. **Save and apply** restarts Marquee in about a second and the TV refreshes by itself.
+Open `http://<server>:8686/settings` (in Unraid, the container's **WebUI**). Settings are grouped by feature: Plex, Screen and look, When something is playing, Slideshow filters, Your own posters and photos, Coming Soon and trailers (Radarr), Home Assistant, Formula 1, Game posters and Headings. Every setting says what it does and what it changes on the screen. Rarely needed ones are hidden until you turn on **Show advanced settings**.
 
-- **Where they're saved:** `marquee.json` in the container's `/config` folder. Map it to a folder on your server (the Unraid template does: `/mnt/user/appdata/marquee/config`) or settings are lost when the container is updated.
-- **Template values still work.** Every setting is also an environment variable, so older templates and `docker run -e` keep working. A value saved on the settings page wins; anything you haven't changed there keeps following the template. Each setting shows where its value comes from, with a link to hand it back to the template.
-- **Tokens and keys** (Plex, Home Assistant, Radarr) can be entered on the page. They are never sent back to the browser, and if someone changes a server address the matching token has to be typed again, so a saved token can't be redirected to another machine.
-- **Password:** by default anyone on your home network can open the settings page. Set `SETTINGS_PASSWORD` in the template to require a password (the browser asks for it; any user name works).
-- **Template only:** the port, the folders (`/config`, `/posters`, `/movies`), `TZ` and `SETTINGS_PASSWORD`.
+- **Save and apply** restarts Marquee in about a second, and the TV refreshes by itself.
+- **Where they're saved:** `marquee.json` in the container's `/config` folder.
+- **Tokens and keys** (Plex, Home Assistant, Radarr) are never sent back to the browser. If someone changes a server address, the matching token has to be typed again, so a saved token can't be redirected to another machine.
+- **Password:** set **Settings Password** in the template (or `SETTINGS_PASSWORD` with `docker run`). The browser asks for it; any user name works.
+- **Not on the page:** the port, the folders, the time zone and the password. Those stay in the template.
 
-## All settings
+## Upgrading from an older version
 
-The settings page covers all of these. The variable names are for templates and `docker run`.
+Before v1.22 every setting lived in the Unraid template. Those values still work after you update: each setting on the page shows **From template** next to it. To move everything to the settings page:
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `SETTINGS_PASSWORD` | *(blank)* | Template only. Password for the settings page; blank = no password |
-| `CONFIG_DIR` | `/config` | Template only. Folder where the settings page saves `marquee.json` |
-| `PLEX_URL` | `http://localhost:32400` | Your Plex server |
-| `PLEX_TOKEN` | (required) | Plex token |
-| `LIBRARIES` | all movie libraries | Comma-separated library names for idle posters |
-| `SLIDE_SECONDS` | `30` | Seconds per idle poster |
-| `THEATER_PLAYERS` | (none) | Comma-separated player names that trigger the black screen, e.g. `SHIELD` |
-| `THEATER_MODE` | `black` | `black` = fade to black for theater playback, `poster` = show it like any other stream |
-| `THEATER_FADE` | `all` | `all` = any theater playback fades to black, `movies` = only movies do, TV episodes show like any other stream. Either way the screen comes back once playback ends, even if the player sits on its end or Up Next screen (about 3 minutes after it stops moving), or after 30 minutes paused. |
-| `HIDE_USER` | `true` | Hide who is watching. Set to `false` to show "Watching: name" under the progress bar |
-| `USER_NAMES` | (none) | Friendly names for Plex users, e.g. `jsmith=John, kidsaccount=The Kids`. Matched on Plex user name or user id, not case-sensitive. Users not listed show their Plex name. The container log prints each Plex user name the first time it is seen |
-| `HIDE_PLAYER` | `true` | Hide the player/device name next to the viewer |
-| `LOCAL_FIRST` | `true` | Streams on your home network win: while anyone at home is playing something, streams from people watching remotely are left off the screen |
-| `POLL_SECONDS` | `5` | How often Plex is checked |
-| `THEATER_NAME` | *(blank)* | Your theater's name, shown large across the top (e.g. `My Home Theater`). The mode line (Now Available, Now Playing, Coming Soon, Now Previewing, Spotlight) moves underneath in smaller type. Blank keeps the original header. |
-| `ROTATE` | `0` | Turn the whole display for a sideways-mounted TV whose player only outputs landscape: `270` (counter-clockwise), `90` (clockwise) or `180`. Add `?rotate=` to the page URL to try a value without restarting. |
-| `HEADING_LIBRARY` | `Now Available` | Heading over posters from your Plex library |
-| `HEADING_PLAYING` | `Now Playing` | Heading while something is playing |
-| `HEADING_COMING_SOON` | `Coming Soon` | Heading over Radarr Coming Soon posters |
-| `HEADING_TRAILER` | `Now Previewing` | Heading while a trailer plays |
-| `HEADING_CUSTOM` | `Spotlight` | Heading over your own posters and photos |
-| `HA_URL` | *(blank)* | Home Assistant address, e.g. `http://192.168.1.100:8123` (for the F1 leader) |
-| `HA_TOKEN` | *(blank)* | Home Assistant long-lived access token (Profile > Security). Read-only use. |
-| `F1_LEADER` | `true` | While an F1 session is live (HA F1 integration), show the leader's photo in the team colour instead of posters. A theater movie in Plex still wins. |
-| `HEADING_F1` | `Race Leader` | Heading for the F1 leader during a race or sprint (other sessions say e.g. `Qualifying leader`) |
-| `F1_WINNER_MINUTES` | `15` | After a race or sprint, show the winner with the final podium for this many minutes (0 = off) |
-| `F1_CARDS_EVERY` | `8` | During race week, add a countdown card and the driver standings to the slideshow every N posters (0 = off) |
-| `HEADING_F1_WINNER` / `HEADING_F1_WEEK` / `HEADING_F1_STANDINGS` | `Race Winner` / `Race Week` / `Championship` | Headings for the winner screen and the race-week cards |
-| `F1_LEADER_ENTITY` etc. | `sensor.f1_drivers_top_three_p1` | Entity ids, in case the integration names them differently (`F1_SESSION_ENTITY`, `F1_DRIVERS_ENTITY`, `F1_LAP_ENTITY`) |
-| `GAME_XBOX_PLAYERS` | *(blank)* | Xbox gamertags to follow, e.g. `PlayerOne,PlayerTwo` (needs the HA Xbox integration). See [Game posters](docs/games.md) |
-| `GAME_PSN_PLAYERS` | *(blank)* | PlayStation online IDs to follow (needs the HA PlayStation Network integration) |
-| `GAME_GATE_ENTITY` | *(blank)* | Optional. Only show games while this HA entity is on one of the inputs below, e.g. `media_player.living_room_receiver`. Blank = show games whenever a listed player is playing |
-| `GAME_GATE_SOURCES` | *(blank)* | Which input is which console, e.g. `HDMI 1=xbox, PS5=playstation, Switch=switch` (names exactly as the receiver lists them) |
-| `GAME_CARDS` | `true` | With a gate, show a console card when that input is on but no game is reported (always the case for Switch) |
-| `HEADING_GAME` | `Now Playing` | Heading over game posters |
-| `SHOW_TITLE` | `false` | Show the title as a big line under the poster. Off by default because the poster already shows it, which makes the poster larger. TV episodes still show `S02E04 · Episode name`, and trailers show the title in the small line. |
-| `SHOW_SCORES` | `true` | Critic and audience scores (from Plex) under the poster |
-| `SHOW_STUDIO` | `true` | Studio next to the year |
-| `EXCLUDE_RATINGS` | (none) | Content ratings to leave out of the idle slideshow, e.g. `R,NC-17` |
-| `EXCLUDE_RATINGS_HOURS` | (always) | Only apply `EXCLUDE_RATINGS` between these hours, e.g. `07-21` (overnight ranges like `21-07` work) |
-| `INCLUDE_GENRES` | (all) | Only show these genres in the idle slideshow, e.g. `Comedy,Animation` |
-| `EXCLUDE_GENRES` | (none) | Leave these genres out, e.g. `Horror` |
-| `CUSTOM_DIR` | `/posters` | Folder of your own posters/photos (jpg, png, webp, gif). Map a host folder to it |
-| `CUSTOM_EVERY` | `4` | Show one of your own images after every N movie posters (0 = off) |
-| `CUSTOM_CAPTIONS` | `true` | Use the file name as the caption (`Family_Photo.jpg` -> "Family Photo") |
-| `RADARR_URL` | (none) | Radarr address, e.g. `http://192.168.1.100:7878`. Needed for Coming Soon and trailers |
-| `RADARR_API_KEY` | (none) | Radarr API key (Radarr > Settings > General) |
-| `COMING_SOON_EVERY` | `6` | Show a Coming Soon poster (Radarr movies that are not out yet: theatrical date, or digital date if there is none, in the future) after every N posters (0 = off) |
-| `COMING_SOON_DAYS` | `120` | How far ahead to look |
-| `TRAILERS_EVERY` | `8` | Play a trailer after every N posters (0 = off) |
-| `TRAILER_SOURCE` | `both` | `both` = local file first, then YouTube; `files` or `youtube` only |
-| `TRAILER_MAX_SECONDS` | `150` | Longest a trailer plays before moving on |
-| `TRAILER_MUTED` | `true` | `false` plays trailers with sound. Fully Kiosk must allow it: Web Content Settings > Autoplay Videos on (and Autoplay Audio, where offered). If the browser still blocks sound the trailer plays silently. Trailers never play while anything is playing in Plex. |
-| `TRAILER_VOLUME` | `60` | Trailer volume, 0-100 (only when sound is on) |
-| `MOVIES_DIR` | `/movies` | Your movies folder mapped read-only into the container, for local trailer files (`*-trailer.mp4` or a `Trailers` sub-folder) |
+1. Make sure the template has the new **Settings** path (`/config` mapped to `/mnt/user/appdata/marquee/config`). If yours doesn't, add it with **Add another Path**, or copy the new `unraid/my-marquee.xml` over your old template and re-enter your port, folders and time zone.
+2. Open the settings page, check the values, change anything you like, and **Save and apply**. Re-type the Plex, Radarr and Home Assistant tokens there.
+3. Once everything shows **Set here**, you can delete the old variables from the template.
+
+A value saved on the settings page always wins over the template. A setting you haven't changed on the page keeps following the template, and each one has a link to hand it back.
+
+<details>
+<summary>Setting things with environment variables instead</summary>
+
+Every setting on the page can also be passed as an environment variable (`docker run -e`, Compose, or an Unraid template), which is handy for scripted installs. The variable names and defaults are listed in [settings.js](settings.js), next to each setting's description. A value saved on the settings page overrides the variable.
+
+</details>
 
 ## Credits
 

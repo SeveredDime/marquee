@@ -23,11 +23,11 @@ Marquee only reads from Home Assistant. It never changes anything there.
 
 | When | Screen |
 |---|---|
-| Race week | A countdown card with the circuit outline, and the top-5 driver standings, mixed into the poster slideshow (`F1_CARDS_EVERY`) |
+| Race week | A countdown card with the circuit outline, and the top-5 driver standings, mixed into the poster slideshow (**Race-week cards every N posters**) |
 | Live session | The leader's photo in team colours, the lap count, and P2/P3 with gaps. Practice and qualifying say e.g. "Qualifying leader", with a Q1/Q2/Q3 tag. The screen stays up through the breaks between qualifying parts and red flags, until the whole session is over. |
 | Yellow flag, safety car, VSC, red flag | A coloured banner across the top |
 | Pit stop or new fastest lap | A short pop-up |
-| Race finished | The winner and podium for `F1_WINNER_MINUTES` |
+| Race finished | The winner and podium for **Show the winner for (minutes)** |
 
 A movie playing on a theater player still wins: the screen stays black.
 
@@ -98,7 +98,4 @@ actions:
 ## Different entity names
 
 If your entities are named differently, turn on **Show advanced settings** on the settings page and
-change them in the **Formula 1** section, or set
-`F1_LEADER_ENTITY`, `F1_SESSION_ENTITY`, `F1_DRIVERS_ENTITY`, `F1_LAP_ENTITY`,
-`F1_POSITIONS_ENTITY`, `F1_TRACK_ENTITY`, `F1_STATUS_ENTITY`, `F1_NEXT_RACE_ENTITY`,
-`F1_RACE_WEEK_ENTITY`, `F1_STANDINGS_ENTITY` and `F1_REPLAY_ENTITY`.
+change them in the **Formula 1** section.
