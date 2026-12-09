@@ -20,6 +20,7 @@ if (!process.env.MARQUEE_WORKER) {
       fs.mkdirSync(dir, { recursive: true });
       fs.chownSync(dir, UID, GID);
       for (const f of fs.readdirSync(dir)) try { fs.chownSync(path.join(dir, f), UID, GID); } catch (e) {}
+      try { fs.chmodSync(settings.settingsFile(), 0o600); } catch (e) {}   // tokens inside: only Marquee may read it
     } catch (e) { console.log(new Date().toISOString(), 'Settings folder not writable:', e.message); }
     Object.assign(opts, { uid: UID, gid: GID });
   }
@@ -275,12 +276,13 @@ async function warmExt(id) {
     imgCache.set('ext:' + id, buf);
   } catch (e) {}
 }
+const sameServer = (a, b) => { try { return !!b && new URL(a).origin === new URL(b).origin; } catch (e) { return false; } };
 async function serveExt(id, res) {
   const remote = extImages.get(id);
   if (!remote) { res.writeHead(404); return res.end(); }
   let buf = imgCache.get('ext:' + id);
   if (!buf) {
-    const headers = remote.startsWith(CFG.radarrUrl) ? { 'X-Api-Key': CFG.radarrKey } : {};
+    const headers = sameServer(remote, CFG.radarrUrl) ? { 'X-Api-Key': CFG.radarrKey } : {};   // the key only goes to Radarr itself
     const r = await fetch(remote, { headers, signal: AbortSignal.timeout(15000) });
     if (!r.ok) { res.writeHead(502); return res.end(); }
     buf = Buffer.from(await r.arrayBuffer());
@@ -879,16 +881,40 @@ async function image(thumb, res) {
 
 // ---------- settings page ----------
 // Optional password (SETTINGS_PASSWORD, set in the template only). The browser asks for it; any user name works.
+// After 5 wrong passwords from one address, that address has to wait 15 minutes.
+const crypto = require('crypto');
+const failed = new Map();   // ip -> { n, until }
 function settingsAuth(req, res) {
   const pw = process.env.SETTINGS_PASSWORD || '';
   if (!pw) return true;
+  const ip = req.socket.remoteAddress || '', now = Date.now();
+  const f = failed.get(ip);
+  if (f && f.until > now) {
+    res.writeHead(429, { 'Content-Type': 'text/plain', 'Retry-After': String(Math.ceil((f.until - now) / 1000)) });
+    res.end('Too many wrong passwords. Try again in 15 minutes.');
+    return false;
+  }
   const m = /^Basic\s+(.+)$/i.exec(req.headers.authorization || '');
   const given = m ? Buffer.from(m[1], 'base64').toString().replace(/^[^:]*:/, '') : '';
-  const a = require('crypto').createHash('sha256').update(given).digest(), b = require('crypto').createHash('sha256').update(pw).digest();
-  if (require('crypto').timingSafeEqual(a, b)) return true;
+  const a = crypto.createHash('sha256').update(given).digest(), b = crypto.createHash('sha256').update(pw).digest();
+  if (crypto.timingSafeEqual(a, b)) { failed.delete(ip); return true; }
+  if (m) {
+    const n = (f && now - f.last < 3600000 ? f.n : 0) + 1;   // wrong guesses in the last hour
+    failed.set(ip, { n: n >= 5 ? 0 : n, last: now, until: n >= 5 ? now + 15 * 60000 : 0 });
+    if (n >= 5) log('Settings page: 5 wrong passwords from ' + ip + ', locked out for 15 minutes');
+    if (failed.size > 1000) failed.delete(failed.keys().next().value);
+  }
   res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Marquee settings", charset="UTF-8"', 'Content-Type': 'text/plain' });
   res.end('Password required');
   return false;
+}
+// Without a password, the settings page only answers to an IP address or a home-network name (tower, tower.local, localhost).
+// That stops a web page on the internet from using a trick called DNS rebinding to reach it through your browser.
+// With a password set, any name works (for example through a reverse proxy), because that trick can't supply the password.
+function homeHost(req) {
+  if (process.env.SETTINGS_PASSWORD) return true;
+  const h = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  return /^[\d.]+$/.test(h) || h.includes(':') || !h.includes('.') || /\.(local|lan|home|home\.arpa|internal|localdomain)$/.test(h) || h === 'localhost';
 }
 // Changes only from the settings page itself: JSON bodies (other sites can't send those without asking first) from the same host.
 function sameOrigin(req) {
@@ -933,6 +959,7 @@ async function testService(service, url, token) {
   } catch (e) { return { ok: false, message: 'Could not reach it (' + (e.name === 'TimeoutError' ? 'timed out' : e.cause && e.cause.code || e.message) + ')' }; }
 }
 async function handleSettings(u, req, res) {
+  if (!homeHost(req)) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('Open the settings page by the server\'s IP address, or set a Settings Password in the template to use a domain name.'); }
   if (!settingsAuth(req, res)) return;
   if (u.pathname === '/settings') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
